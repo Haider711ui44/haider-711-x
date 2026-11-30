@@ -1,0 +1,139 @@
+import { useEffect, useState } from 'react';
+
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:10000';
+
+export default function App() {
+  const [account, setAccount] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [text, setText] = useState('');
+  const [status, setStatus] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  async function loadAccount() {
+    setLoading(true);
+    try {
+      const res = await fetch(`${API_BASE}/api/me`, {
+        credentials: 'include',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setAccount(data.account || null);
+      } else {
+        setAccount(null);
+      }
+    } catch {
+      setAccount(null);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    loadAccount();
+  }, []);
+
+  function handleLogin() {
+    window.location.href = `${API_BASE}/api/auth/x/login`;
+  }
+
+  async function handleLogout() {
+    setStatus('');
+    try {
+      await fetch(`${API_BASE}/api/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+      });
+      setAccount(null);
+      setStatus('تم تسجيل الخروج.');
+    } catch {
+      setStatus('تعذر تسجيل الخروج.');
+    }
+  }
+
+  async function handlePublish(e) {
+    e.preventDefault();
+    const cleanText = text.trim();
+    if (!cleanText) {
+      setStatus('يرجى كتابة نص المنشور أولاً.');
+      return;
+    }
+
+    setSubmitting(true);
+    setStatus('');
+    try {
+      const res = await fetch(`${API_BASE}/api/posts`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ text: cleanText }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setText('');
+        setStatus('تم نشر المنشور بنجاح.');
+      } else {
+        setStatus(data.error || 'تعذر نشر المنشور.');
+      }
+    } catch {
+      setStatus('حدث خطأ في الاتصال بالخادم.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <main
+      dir="rtl"
+      style={{
+        maxWidth: 640,
+        margin: '40px auto',
+        padding: 24,
+        fontFamily: 'system-ui, sans-serif',
+      }}
+    >
+      <h1>حيدر 711 X</h1>
+
+      {loading ? (
+        <p>جاري التحقق من حالة الحساب...</p>
+      ) : account ? (
+        <section>
+          <p>
+            متصل بالحساب: <strong>@{account.username}</strong>
+          </p>
+          <button type="button" onClick={handleLogout}>
+            تسجيل الخروج
+          </button>
+
+          <form onSubmit={handlePublish} style={{ marginTop: 24 }}>
+            <label htmlFor="post-text" style={{ display: 'block', marginBottom: 8 }}>
+              نص المنشور ({text.length}/280)
+            </label>
+            <textarea
+              id="post-text"
+              rows={4}
+              maxLength={280}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="اكتب منشورك هنا..."
+              style={{ width: '100%', padding: 12, boxSizing: 'border-box' }}
+            />
+            <div style={{ marginTop: 12 }}>
+              <button type="submit" disabled={submitting}>
+                {submitting ? 'جاري النشر...' : 'نشر على X'}
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : (
+        <section>
+          <p>لم يتم تسجيل الدخول بحساب X بعد.</p>
+          <button type="button" onClick={handleLogin}>
+            تسجيل الدخول عبر X
+          </button>
+        </section>
+      )}
+
+      {status && <p style={{ marginTop: 16 }}>{status}</p>}
+    </main>
+  );
+}

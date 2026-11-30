@@ -1,0 +1,6 @@
+{
+  "appId": "com.haider711x.app",
+  "appName": "Haider 711 X",
+  "webDir": "dist",
+  "server": { "androidScheme": "https" }
+}
