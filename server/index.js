@@ -74,6 +74,20 @@ const pool = process.env.DATABASE_URL
 
 async function initDb() {
   if (!pool) return;
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS "user_sessions" (
+      "sid" varchar NOT NULL COLLATE "default",
+      "sess" json NOT NULL,
+      "expire" timestamp(6) NOT NULL,
+      CONSTRAINT "user_sessions_pkey" PRIMARY KEY ("sid") NOT DEFERRABLE INITIALLY IMMEDIATE
+    ) WITH (OIDS=FALSE);
+  `);
+
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS "IDX_user_sessions_expire" ON "user_sessions" ("expire");
+  `);
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS x_accounts (
       x_user_id TEXT PRIMARY KEY,
@@ -141,7 +155,7 @@ app.use(
       ? new PgStore({
           pool,
           tableName: 'user_sessions',
-          createTableIfMissing: true,
+          createTableIfMissing: false,
         })
       : undefined,
     secret: SESSION_SECRET,
@@ -468,7 +482,7 @@ app.get('/api/auth/x/callback', async (req, res) => {
 
 app.post('/api/auth/mobile/exchange', async (req, res) => {
   try {
-    const authCode = String(req.body?.authCode || '').trim();
+    const authCode = String(req.body?.authCode || req.body?.code || '').trim();
     const xUserId = await consumeMobileAuthCode(authCode);
     if (!xUserId) {
       return res.status(401).json({ ok: false, error: 'رمز المصادقة منتهي أو غير صالح' });

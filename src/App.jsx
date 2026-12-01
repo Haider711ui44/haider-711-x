@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:10000';
+const API_BASE = import.meta.env.VITE_API_URL || 'https://haider-711-xhaider-711-x-api.onrender.com';
+
+const isNativeApp = () =>
+  typeof window !== 'undefined' &&
+  (window.Capacitor?.isNativePlatform?.() || window.location.protocol === 'capacitor:');
 
 export default function App() {
   const [account, setAccount] = useState(null);
@@ -17,7 +21,7 @@ export default function App() {
       });
       if (res.ok) {
         const data = await res.json();
-        setAccount(data.account || null);
+        setAccount(data.account || (data.connected ? data : null));
       } else {
         setAccount(null);
       }
@@ -28,12 +32,55 @@ export default function App() {
     }
   }
 
+  async function handleMobileCallbackUrl(urlString) {
+    if (!urlString || !urlString.startsWith('haider711x://auth-success')) return;
+    try {
+      const url = new URL(urlString);
+      const code = url.searchParams.get('code');
+      if (code) {
+        await fetch(`${API_BASE}/api/auth/mobile/exchange`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ code }),
+        });
+      }
+      window.Capacitor?.Plugins?.Browser?.close?.();
+      await loadAccount();
+    } catch {
+      await loadAccount();
+    }
+  }
+
   useEffect(() => {
     loadAccount();
+
+    const appPlugin = window.Capacitor?.Plugins?.App;
+    let listenerHandle = null;
+
+    if (appPlugin?.addListener) {
+      appPlugin.addListener('appUrlOpen', (event) => {
+        handleMobileCallbackUrl(event?.url);
+      }).then((handle) => {
+        listenerHandle = handle;
+      });
+    }
+
+    return () => {
+      listenerHandle?.remove?.();
+    };
   }, []);
 
   function handleLogin() {
-    window.location.href = `${API_BASE}/api/auth/x/login`;
+    const loginUrl = isNativeApp()
+      ? `${API_BASE}/api/auth/x/login?platform=mobile`
+      : `${API_BASE}/api/auth/x/login`;
+
+    if (isNativeApp() && window.Capacitor?.Plugins?.Browser?.open) {
+      window.Capacitor.Plugins.Browser.open({ url: loginUrl });
+    } else {
+      window.location.href = loginUrl;
+    }
   }
 
   async function handleLogout() {

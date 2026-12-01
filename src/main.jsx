@@ -3,7 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { Activity, ArrowLeftRight, CalendarClock, Globe2, LayoutDashboard, LogOut, Menu, MessageSquareText, Settings, ShieldCheck, UserMinus, Users, X } from 'lucide-react';
 import './style.css';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:10000';
+const API_BASE = import.meta.env.VITE_API_URL || 'https://haider-711-xhaider-711-x-api.onrender.com';
+
+const isNativeApp = () =>
+  typeof window !== 'undefined' &&
+  (window.Capacitor?.isNativePlatform?.() || window.location.protocol === 'capacitor:');
 
 const copy = {
   ar: {
@@ -34,7 +38,7 @@ const copy = {
     preview: 'معاينة المنشورات',
     schedule: 'نشر / حفظ الجدولة',
     sample: 'مثال: تحديث جديد، الرقم هو {number}',
-    notice: 'مربوط بالخادم على المنفذ 10000. النشر الفعلي يتطلب إعداد تطبيق X وقاعدة البيانات.',
+    notice: 'متصل بالخادم السحابي. النشر الفعلي يتطلب ربط حساب X الخاص بك.',
     manual: 'إدارة المتابعين',
     manualHint: 'يمكنك عرض بيانات حسابك وإلغاء متابعة الحسابات التي لا تتابعك على دفعات آمنة لتجنب حدود Rate Limit.',
     unfollowBtn: 'إلغاء متابعة غير المتابعين (حتى 15 حسابًا)',
@@ -77,7 +81,7 @@ const copy = {
     preview: 'Preview posts',
     schedule: 'Save schedule',
     sample: 'Example: A new update, number {number}',
-    notice: 'Connected to backend on port 10000. Live posting requires configured X app and database.',
+    notice: 'Connected to cloud server. Live posting requires a connected X account.',
     manual: 'Follower management',
     manualHint: 'Unfollow accounts that do not follow you back in safe batches to avoid rate limits.',
     unfollowBtn: 'Unfollow non-followers (up to 15)',
@@ -120,7 +124,7 @@ const copy = {
     preview: 'Предпросмотр публикаций',
     schedule: 'Сохранить расписание',
     sample: 'Пример: Новое обновление, номер {number}',
-    notice: 'Подключено к серверу на порту 10000.',
+    notice: 'Подключено к облачному серверу.',
     manual: 'Управление подписчиками',
     manualHint: 'Отписка от тех, кто не подписан в ответ, выполняется небольшими пакетами.',
     unfollowBtn: 'Отписаться от невзаимных (до 15)',
@@ -182,12 +186,58 @@ function App() {
     }
   }
 
+  async function handleMobileCallbackUrl(urlString) {
+    if (!urlString || !urlString.startsWith('haider711x://auth-success')) return;
+    try {
+      const url = new URL(urlString);
+      const code = url.searchParams.get('code');
+      if (code) {
+        const res = await fetch(`${API_BASE}/api/auth/mobile/exchange`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ code }),
+        });
+        if (res.ok) {
+          setSavedMsg('تم ربط حساب X بنجاح!');
+        }
+      }
+      window.Capacitor?.Plugins?.Browser?.close?.();
+      await refreshSession();
+    } catch {
+      await refreshSession();
+    }
+  }
+
   useEffect(() => {
     refreshSession();
+
+    const appPlugin = window.Capacitor?.Plugins?.App;
+    let listenerHandle = null;
+
+    if (appPlugin?.addListener) {
+      appPlugin.addListener('appUrlOpen', (event) => {
+        handleMobileCallbackUrl(event?.url);
+      }).then((handle) => {
+        listenerHandle = handle;
+      });
+    }
+
+    return () => {
+      listenerHandle?.remove?.();
+    };
   }, []);
 
   function startLogin() {
-    window.location.href = `${API_BASE}/api/auth/x/login`;
+    const loginUrl = isNativeApp()
+      ? `${API_BASE}/api/auth/x/login?platform=mobile`
+      : `${API_BASE}/api/auth/x/login`;
+
+    if (isNativeApp() && window.Capacitor?.Plugins?.Browser?.open) {
+      window.Capacitor.Plugins.Browser.open({ url: loginUrl });
+    } else {
+      window.location.href = loginUrl;
+    }
   }
 
   async function handleLogout() {
@@ -211,7 +261,7 @@ function App() {
       setLogs((prev) => [line, ...prev]);
       setSavedMsg(res.ok ? 'تم النشر عبر الخادم بنجاح.' : data.error || 'تعذر النشر');
     } catch {
-      setSavedMsg('تعذر الوصول إلى الخادم على المنفذ 10000.');
+      setSavedMsg('تعذر الوصول إلى الخادم السحابي. تأكد من اتصالك بالإنترنت.');
     }
   }
 
@@ -250,7 +300,7 @@ function App() {
         setLogs((prev) => [summary, ...prev]);
       }
     } catch {
-      setUnfollowMsg('تعذر الاتصال بالخادم على المنفذ 10000.');
+      setUnfollowMsg('تعذر الاتصال بالخادم السحابي. تأكد من اتصالك بالإنترنت.');
     } finally {
       setUnfollowing(false);
     }
@@ -501,11 +551,11 @@ function App() {
               </button>
             ) : (
               <button className="outline" onClick={startLogin}>
-                <X size={18} />
+                <X size={17} />
                 {t.login}
               </button>
             )}
-            <div className="note">OAuth 2.0 PKCE is handled by the backend on port 10000 (`{API_BASE}`).</div>
+            <div className="note">OAuth 2.0 PKCE is handled by the cloud backend (`{API_BASE}`).</div>
           </section>
         )}
 
