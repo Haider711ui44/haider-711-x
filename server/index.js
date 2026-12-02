@@ -470,7 +470,19 @@ app.get('/api/auth/x/callback', async (req, res) => {
 
     if (isMobile) {
       const authCode = await createMobileAuthCode(profile.xUserId);
-      return res.redirect(`${MOBILE_REDIRECT_URL}?auth_code=${encodeURIComponent(authCode)}`);
+      const deepLink = `${MOBILE_REDIRECT_URL}?auth_code=${encodeURIComponent(authCode)}`;
+      return res.send(`
+        <!doctype html>
+        <html lang="ar" dir="rtl">
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+        <body style="background:#0f1419;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;text-align:center;padding:20px;">
+          <h2>تم ربط حسابك بنجاح!</h2>
+          <p>جاري إعادتك إلى تطبيق حيدر 711 X...</p>
+          <a href="${deepLink}" style="background:#1d9bf0;color:#fff;padding:14px 28px;border-radius:99px;text-decoration:none;font-weight:bold;margin-top:16px;">العودة إلى التطبيق</a>
+          <script>window.location.href = ${JSON.stringify(deepLink)};</script>
+        </body>
+        </html>
+      `);
     }
 
     return res.redirect(`${APP_URL}/?x_auth=connected`);
